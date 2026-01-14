@@ -4,7 +4,6 @@ class Node:
         self.left = None
         self.right = None
 
-
 class Stack:
     def __init__(self):
         self.head = None
@@ -50,3 +49,70 @@ class Queue:
         self.head = self.head.right
         self.length -= 1
         return n.node
+
+class Deque:
+    def __init__(self):
+        self.front = None
+        self.rear = None
+        self.length = 0
+
+    def is_empty(self):
+        return self.length == 0
+
+    def enqueue_front(self, data):
+        n = Node(data)
+        if self.is_empty():
+            self.front = self.rear = n
+        else:
+            n.right = self.front
+            self.front.left = n
+            self.front = n
+        self.length += 1
+
+    def dequeue_front(self):
+        if self.is_empty():
+            return None
+        n = self.front
+        self.front = n.right
+        if self.front:
+            self.front.left = None
+        else:
+            self.rear = None
+        self.length -= 1
+        return n.node
+
+    def enqueue_rear(self, data):
+        n = Node(data)
+        if self.is_empty():
+            self.front = self.rear = n
+        else:
+            self.rear.right = n
+            n.left = self.rear
+            self.rear = n
+        self.length += 1
+
+    def dequeue_rear(self):
+        if self.is_empty():
+            return None
+        n = self.rear
+        self.rear = n.left
+        if self.rear:
+            self.rear.right = None
+        else:
+            self.front = None
+        self.length -= 1
+        return n.node
+
+    def peek_front(self):
+        return None if self.is_empty() else self.front.node
+
+    def peek_rear(self):
+        return None if self.is_empty() else self.rear.node
+
+    def to_list(self):
+        out = []
+        cur = self.front
+        while cur:
+            out.append(cur.node)
+            cur = cur.right
+        return out

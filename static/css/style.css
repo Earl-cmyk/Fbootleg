@@ -699,3 +699,63 @@ footer{
 .nav-dropdown .dropdown-menu {
   top: calc(100% + 8px);
 }
+
+.algo-card {
+  background: #0a1a3a;
+  padding: 1.5rem;
+  border-radius: 12px;
+  border: 2px solid #00008b;
+  margin-bottom: 2rem;
+}
+
+.controls {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.controls select,
+.controls input,
+.controls button {
+  background: #08122b;
+  color: #fff;
+  border: 1px solid #1e3a8a;
+  padding: 0.4rem 0.6rem;
+  border-radius: 6px;
+}
+
+.bars {
+  display: flex;
+  align-items: flex-end;
+  height: 260px;
+  gap: 4px;
+  margin-top: 1rem;
+}
+
+.bar {
+  width: 18px;
+  background: #4aa3ff;
+  transition: all 0.2s ease;
+}
+
+.bar.active {
+  background: #ff4d4d;
+}
+
+.bar.mid {
+  background: #ffd24d;
+}
+
+.bar.range {
+  background: #7dff4d;
+}
+
+#search-log {
+  margin-top: 1rem;
+  font-size: 0.85rem;
+  max-height: 120px;
+  overflow-y: auto;
+  background: #050c22;
+  padding: 0.5rem;
+  border-radius: 6px;
+}

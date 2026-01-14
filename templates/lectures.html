@@ -2,15 +2,169 @@
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/sorting-visualization.css') }}">
 {% endblock styles %}
+<style>
+.search-bar {
+  transition: all 0.3s ease;
+}
 
+.search-bar:hover {
+  opacity: 0.8;
+}
+
+.bars {
+  min-height: 200px;
+}
+
+/* ensure search-bars container is a flex row and bars auto-fit width/height */
+#search-bars {
+  display: flex !important;
+  align-items: flex-end !important;
+  gap: 6px !important;
+  padding: 10px !important;
+  box-sizing: border-box !important;
+  height: 200px !important;
+  overflow: hidden;
+}
+
+/* Searching animations */
+.search-bar {
+  background-color: #3498db;
+  transition: background-color 0.25s, transform 0.25s, box-shadow 0.25s;
+}
+
+/* stronger selector to ensure bars are visible */
+.bars .search-bar { background-color: #3498db; }
+
+/* ensure bars are visible and spaced */
+.search-bar {
+  min-width: 8px;
+  margin: 0 2px;
+  border-radius: 3px 3px 0 0;
+}
+
+/* ensure bars remain visible even with low computed heights */
+.bars .search-bar {
+  background-color: #3498db !important;
+  min-height: 6px !important;
+  box-sizing: border-box;
+  border: 1px solid rgba(0,0,0,0.06);
+  opacity: 1 !important;
+}
+.search-bar.highlight {
+  background-color: #e74c3c !important;
+  transform: translateY(-6px);
+  box-shadow: 0 6px 12px rgba(231,76,60,0.2);
+}
+.search-bar.found {
+  background-color: #2ecc71 !important;
+  transform: scaleY(1.05);
+  box-shadow: 0 8px 18px rgba(46,204,113,0.25);
+  animation: pulse 1s ease-in-out infinite alternate;
+}
+@keyframes pulse {
+  from { box-shadow: 0 8px 18px rgba(46,204,113,0.2); }
+  to   { box-shadow: 0 14px 28px rgba(46,204,113,0.35); }
+}
+
+.controls {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 15px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.controls select,
+.controls input {
+  padding: 8px 12px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 14px;
+}
+
+.controls button {
+  padding: 8px 16px;
+  background: #3498db;
+  color: white;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background 0.3s;
+}
+
+.controls button:hover {
+  background: #2980b9;
+}
+
+.controls button:disabled {
+  background: #95a5a6;
+  cursor: not-allowed;
+}
+</style>
 {% block content %}
 <div id="bg-grid"></div>
 
 <main class="lectures-page">
   <section class="lectures-header">
-    <button id="btn-create-post" class="btn btn-primary" aria-haspopup="dialog">Create a Post</button>
+    <div style="display: flex; gap: 1rem; align-items: center; margin-bottom: 1rem;">
+      <button id="btn-create-post" class="btn btn-primary" aria-haspopup="dialog">Create a Post</button>
+      <div style="position: relative; flex-grow: 1; max-width: 400px;">
+        <input type="text" id="search-posts" placeholder="Search posts..." style="width: 100%; padding: 0.5rem; border-radius: 4px; border: 1px solid #444; background: #1e1e1e; color: #fff;">
+        <div id="search-results" style="position: absolute; top: 100%; left: 0; right: 0; background: #2d2d2d; border: 1px solid #444; border-top: none; border-radius: 0 0 4px 4px; z-index: 1000; display: none; max-height: 400px; overflow-y: auto;"></div>
+      </div>
+    </div>
   </section>
 <section id="posts-list">
+ <!-- Searching Algorithms Demo - Fixed Section -->
+<article class="post-card">
+  <h3>Searching Algorithms</h3>
+
+  <div class="controls">
+    <select id="search-algo">
+      <option value="linear_search">Linear Search</option>
+      <option value="binary_search">Binary Search</option>
+      <option value="jump_search">Jump Search</option>
+      <option value="ternary_search">Ternary Search</option>
+      <option value="exponential_search">Exponential Search</option>
+      <option value="interpolation_search">Interpolation Search</option>
+    </select>
+
+    <input id="search-target" type="number" placeholder="Target" />
+    <button id="search-start">Start</button>
+    <button id="search-step">Step</button>
+    <button id="search-reset">Reset</button>
+  </div>
+
+  <!-- Status display -->
+  <div id="search-status" style="margin: 10px 0; font-weight: bold; color: #3498db;"></div>
+
+  <!-- Visual array display -->
+  <div id="search-bars" class="bars" style="
+    display: flex;
+    align-items: flex-end;
+    height: 200px;
+    padding: 10px;
+    border: 1px solid #ccc;
+    gap: 2px;
+    margin: 10px 0;
+    overflow: visible !important;
+    padding-bottom: 30px;
+  "></div>
+
+  <!-- Step log -->
+  <div id="search-log" style="
+    background: #2c3e50;
+    color: #ecf0f1;
+    padding: 10px;
+    border-radius: 4px;
+    font-family: monospace;
+    max-height: 200px;
+    overflow-y: auto;
+    margin-top: 10px;
+  "></div>
+</article>
+
   <!-- ========================= -->
   <!-- REGULAR POSTS             -->
   <!-- ========================= -->
@@ -1043,6 +1197,617 @@ function cancelDelete() {
       console.warn('Sort init failed:', s);
     }
   }
+});
+// Global variables for search state
+let searchState = null;
+let searchArray = [];
+let currentSearchAlgo = null;
+let currentTarget = null;
+let searchTimer = null;
+let isSearchComplete = false;
+
+// Initialize with a sample array
+function initSearchArray() {
+  searchArray = Array.from({length: 20}, (_, i) => Math.floor(Math.random() * 100) + 1);
+  searchArray.sort((a, b) => a - b); // Keep it sorted for binary search
+  renderSearchArray();
+}
+
+// Render the array as bars
+function renderSearchArray() {
+  const container = document.getElementById("search-bars");
+  if (!container) return;
+
+  container.innerHTML = "";
+  const maxVal = Math.max(...searchArray);
+
+  searchArray.forEach((value, index) => {
+    const bar = document.createElement("div");
+    bar.className = "search-bar";
+    bar.dataset.index = index;
+    bar.dataset.value = value;
+
+    // Calculate height (percentage of max value)
+    const heightPercentage = (value / maxVal) * 100;
+    bar.style.height = `${heightPercentage}%`;
+    bar.style.flex = '1 1 0';
+    bar.style.minWidth = '6px';
+    bar.style.margin = '0';
+    bar.style.boxSizing = 'border-box';
+    bar.style.borderRadius = '2px 2px 0 0';
+    bar.style.position = 'relative';
+    bar.style.backgroundColor = '#3498db';
+    bar.style.opacity = '1';
+    bar.style.transition = 'background-color 0.5s ease, transform 0.3s ease';
+
+    // Add value label
+    const label = document.createElement("div");
+    label.textContent = value;
+    label.style.position = "absolute";
+    label.style.bottom = "-20px";
+    label.style.left = "50%";
+    label.style.transform = "translateX(-50%)";
+    label.style.fontSize = "12px";
+    label.style.color = "#fff";
+    label.style.fontWeight = '600';
+    label.style.transition = 'color 0.5s ease';
+
+    bar.appendChild(label);
+    container.appendChild(bar);
+  });
+}
+
+// Highlight specific bars with animation
+function highlightSearchBars(indices, color = "#e74c3c", isFound = false) {
+  const bars = Array.from(document.querySelectorAll(".search-bar"));
+  
+  // Reset temporary highlights
+  bars.forEach(bar => {
+    bar.classList.remove('highlight', 'checking', 'found', 'not-found');
+  });
+
+  // If found, mark it permanently
+  if (isFound && indices.length > 0) {
+    const foundBar = bars[indices[0]];
+    if (foundBar) {
+      foundBar.style.backgroundColor = "#2ecc71"; // Green for found
+      foundBar.classList.add('found');
+      foundBar.style.transform = "scale(1.1)";
+      
+      // Also update the label
+      const label = foundBar.querySelector('div');
+      if (label) label.style.color = "#2ecc71";
+      
+      // Add pulse animation
+      foundBar.style.animation = "pulse 1s ease-in-out";
+      setTimeout(() => {
+        foundBar.style.animation = "";
+      }, 1000);
+    }
+    return;
+  }
+
+  // Regular checking animation
+  indices.forEach(i => {
+    const bar = bars[i];
+    if (!bar) return;
+    
+    bar.style.backgroundColor = color; // Red for checking
+    bar.classList.add('checking', 'highlight');
+    bar.style.transform = "scale(1.05)";
+    
+    // Add bounce animation
+    bar.style.animation = "bounce 0.5s ease-in-out";
+    
+    // Reset after animation
+    setTimeout(() => {
+      if (bar && !bar.classList.contains('found')) {
+        bar.style.backgroundColor = "#3498db";
+        bar.style.transform = "scale(1)";
+        bar.classList.remove('checking', 'highlight');
+        bar.style.animation = "";
+      }
+    }, 800);
+  });
+}
+
+// Clear all highlights
+function clearSearchHighlights() {
+  document.querySelectorAll('.search-bar').forEach(b => {
+    b.classList.remove('highlight', 'checking', 'found', 'not-found');
+    b.style.backgroundColor = "#3498db";
+    b.style.transform = "scale(1)";
+    b.style.animation = "";
+    
+    const label = b.querySelector('div');
+    if (label) label.style.color = "#fff";
+  });
+}
+
+// Add log message
+function addSearchLog(message) {
+  const log = document.getElementById("search-log");
+  if (log) {
+    const entry = document.createElement("div");
+    entry.textContent = `[${new Date().toLocaleTimeString()}] ${message}`;
+    log.appendChild(entry);
+    log.scrollTop = log.scrollHeight;
+  }
+}
+
+// Update status display
+function updateSearchStatus(message, isSuccess = false, isError = false) {
+  const status = document.getElementById("search-status");
+  if (status) {
+    status.textContent = message;
+    status.style.color = isSuccess ? "#2ecc71" : isError ? "#e74c3c" : "#3498db";
+    
+    if (isSuccess) {
+      status.style.fontWeight = "bold";
+      status.style.animation = "fadeIn 0.5s ease-in-out";
+    }
+  }
+}
+
+// Reset search
+function resetSearch() {
+  searchState = null;
+  currentSearchAlgo = null;
+  currentTarget = null;
+  isSearchComplete = false;
+  clearSearchHighlights();
+  updateSearchStatus("Ready. Select an algorithm and target value.");
+
+  const log = document.getElementById("search-log");
+  if (log) log.innerHTML = "";
+
+  // Reset array
+  initSearchArray();
+  
+  const stepBtn = document.getElementById('search-step');
+  if (stepBtn) stepBtn.disabled = false;
+  
+  const startBtn = document.getElementById('search-start');
+  if (startBtn) {
+    startBtn.disabled = false;
+    startBtn.textContent = 'Start Auto';
+  }
+  
+  if (searchTimer) {
+    clearInterval(searchTimer);
+    searchTimer = null;
+  }
+}
+
+// Start search
+async function startSearch() {
+  const algoSelect = document.getElementById("search-algo");
+  const targetInput = document.getElementById("search-target");
+
+  if (!algoSelect || !targetInput) return;
+
+  currentSearchAlgo = algoSelect.value;
+  currentTarget = parseInt(targetInput.value);
+  
+  if (isSearchComplete) {
+    resetSearch();
+  }
+
+  if (isNaN(currentTarget)) {
+    updateSearchStatus("Please enter a valid target number.", false, true);
+    return;
+  }
+
+  updateSearchStatus(`Starting ${currentSearchAlgo.replace('_', ' ')} for value ${currentTarget}...`);
+  addSearchLog(`Starting ${currentSearchAlgo} for target ${currentTarget}`);
+
+  try {
+    const response = await fetch(`/search/${currentSearchAlgo}/start`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ array: searchArray, target: currentTarget })
+    });
+
+    const data = await response.json();
+    if (data.ok && data.token) {
+      searchState = { token: data.token };
+      isSearchComplete = false;
+      addSearchLog("Search initialized. Starting automatic steps...");
+      
+      // Clear previous highlights
+      clearSearchHighlights();
+      
+      // Enable/disable buttons
+      const stepBtn = document.getElementById('search-step');
+      if (stepBtn) stepBtn.disabled = true;
+      
+      const startBtn = document.getElementById('search-start');
+      if (startBtn) {
+        startBtn.disabled = true;
+        startBtn.textContent = 'Running...';
+      }
+      
+      // Clear any existing timer
+      if (searchTimer) clearInterval(searchTimer);
+      
+      // Start automatic stepping
+      searchTimer = setInterval(() => {
+        stepSearch();
+      }, 600); // Slightly slower for better animation visibility
+      
+      // Update array if returned
+      if (data.array) {
+        searchArray = data.array;
+        renderSearchArray();
+      }
+    } else {
+      addSearchLog(`Error: ${data.error || 'failed to start'}`);
+      updateSearchStatus("Failed to start search", false, true);
+    }
+  } catch (error) {
+    addSearchLog(`Error: ${error.message}`);
+    updateSearchStatus("Connection error", false, true);
+  }
+}
+
+// Perform next step
+async function stepSearch() {
+  if (!searchState || !currentSearchAlgo || isSearchComplete) {
+    return;
+  }
+
+  try {
+    const token = searchState.token;
+    const url = `/search/${currentSearchAlgo}/step?token=${encodeURIComponent(token)}`;
+    const response = await fetch(url, { method: 'GET' });
+    const data = await response.json();
+
+    if (!data.ok) {
+      addSearchLog(`Error: ${data.error || 'step failed'}`);
+      updateSearchStatus("Search error", false, true);
+      
+      // Reset on error
+      const startBtn = document.getElementById('search-start');
+      if (startBtn) {
+        startBtn.disabled = false;
+        startBtn.textContent = 'Start Auto';
+      }
+      if (searchTimer) {
+        clearInterval(searchTimer);
+        searchTimer = null;
+      }
+      return;
+    }
+
+    if (data.done) {
+      // Search completed
+      isSearchComplete = true;
+      
+      const found = data.found !== undefined ? data.found : false;
+      const foundIndex = data.index;
+      
+      if (found && foundIndex !== undefined && foundIndex >= 0) {
+        updateSearchStatus(`✓ Found ${currentTarget} at index ${foundIndex}!`, true);
+        highlightSearchBars([foundIndex], "#2ecc71", true);
+        addSearchLog(`SUCCESS: Found target ${currentTarget} at index ${foundIndex}`);
+        
+        // Also highlight the value in the bar label
+        const bars = document.querySelectorAll('.search-bar');
+        if (bars[foundIndex]) {
+          const label = bars[foundIndex].querySelector('div');
+          if (label) label.style.color = "#2ecc71";
+        }
+      } else {
+        updateSearchStatus(`✗ Target ${currentTarget} not found in array`, false, true);
+        addSearchLog(`NOT FOUND: Target ${currentTarget} not in array`);
+        
+        // Highlight all bars briefly in red to indicate not found
+        const bars = document.querySelectorAll('.search-bar');
+        bars.forEach(bar => {
+          bar.classList.add('not-found');
+          bar.style.backgroundColor = "#e74c3c";
+        });
+        
+        setTimeout(() => {
+          bars.forEach(bar => {
+            if (!bar.classList.contains('found')) {
+              bar.style.backgroundColor = "#3498db";
+              bar.classList.remove('not-found');
+            }
+          });
+        }, 1000);
+      }
+      
+      // Update buttons
+      const startBtn = document.getElementById('search-start');
+      if (startBtn) {
+        startBtn.disabled = false;
+        startBtn.textContent = 'Restart Search';
+      }
+      
+      const stepBtn = document.getElementById('search-step');
+      if (stepBtn) stepBtn.disabled = true;
+      
+      if (searchTimer) {
+        clearInterval(searchTimer);
+        searchTimer = null;
+      }
+      
+      return;
+    }
+
+    const step = data.step || {};
+
+    // Handle different step types
+    if (step.type === 'check') {
+      if (step.index !== undefined) {
+        // Single index check
+        const isFound = step.found === true;
+        highlightSearchBars([step.index], isFound ? "#2ecc71" : "#e74c3c", isFound);
+        
+        if (step.value !== undefined) {
+          addSearchLog(`Checking index ${step.index} (value=${step.value})${isFound ? ' - FOUND!' : ''}`);
+        } else {
+          addSearchLog(`Checking index ${step.index}${isFound ? ' - FOUND!' : ''}`);
+        }
+        
+        if (isFound) {
+          // Found immediately in this step
+          isSearchComplete = true;
+          updateSearchStatus(`✓ Found ${currentTarget} at index ${step.index}!`, true);
+          highlightSearchBars([step.index], "#2ecc71", true);
+          addSearchLog(`SUCCESS: Found target ${currentTarget} at index ${step.index}`);
+          
+          // Stop automatic runner
+          const startBtn = document.getElementById('search-start');
+          if (startBtn) {
+            startBtn.disabled = false;
+            startBtn.textContent = 'Restart Search';
+          }
+          
+          const stepBtn = document.getElementById('search-step');
+          if (stepBtn) stepBtn.disabled = true;
+          
+          if (searchTimer) {
+            clearInterval(searchTimer);
+            searchTimer = null;
+          }
+          
+          return; // Stop processing further
+        }
+      } else if (step.mid !== undefined) {
+        // Binary/Ternary search mid check
+        const isFound = step.found === true;
+        const indices = [];
+        if (step.left !== undefined) indices.push(step.left);
+        if (step.mid !== undefined) indices.push(step.mid);
+        if (step.right !== undefined) indices.push(step.right);
+        
+        highlightSearchBars(indices, isFound ? "#2ecc71" : "#e74c3c", isFound);
+        
+        if (step.value !== undefined) {
+          addSearchLog(`Checking mid ${step.mid} (value=${step.value}) in range [${step.left},${step.right}]${isFound ? ' - FOUND!' : ''}`);
+        } else {
+          addSearchLog(`Checking mid ${step.mid} in range [${step.left},${step.right}]${isFound ? ' - FOUND!' : ''}`);
+        }
+        
+        if (isFound) {
+          // Found in binary/ternary search
+          isSearchComplete = true;
+          updateSearchStatus(`✓ Found ${currentTarget} at index ${step.mid}!`, true);
+          highlightSearchBars([step.mid], "#2ecc71", true);
+          addSearchLog(`SUCCESS: Found target ${currentTarget} at index ${step.mid}`);
+          
+          // Stop automatic runner
+          const startBtn = document.getElementById('search-start');
+          if (startBtn) {
+            startBtn.disabled = false;
+            startBtn.textContent = 'Restart Search';
+          }
+          
+          const stepBtn = document.getElementById('search-step');
+          if (stepBtn) stepBtn.disabled = true;
+          
+          if (searchTimer) {
+            clearInterval(searchTimer);
+            searchTimer = null;
+          }
+          
+          return; // Stop processing further
+        }
+      } else if (step.m1 !== undefined && step.m2 !== undefined) {
+        // Ternary search with m1 and m2
+        const isFound = step.found === true;
+        const indices = [];
+        if (step.m1 !== undefined) indices.push(step.m1);
+        if (step.m2 !== undefined) indices.push(step.m2);
+        
+        highlightSearchBars(indices, isFound ? "#2ecc71" : "#e74c3c", isFound);
+        
+        if (step.values) {
+          addSearchLog(`Checking ternary points m1=${step.m1} (value=${step.values[0]}), m2=${step.m2} (value=${step.values[1]})${isFound ? ' - FOUND!' : ''}`);
+        } else {
+          addSearchLog(`Checking ternary points m1=${step.m1}, m2=${step.m2}${isFound ? ' - FOUND!' : ''}`);
+        }
+        
+        if (isFound) {
+          isSearchComplete = true;
+          const foundIndex = step.index !== undefined ? step.index : (step.m1 !== undefined ? step.m1 : step.m2);
+          updateSearchStatus(`✓ Found ${currentTarget} at index ${foundIndex}!`, true);
+          highlightSearchBars([foundIndex], "#2ecc71", true);
+          addSearchLog(`SUCCESS: Found target ${currentTarget} at index ${foundIndex}`);
+          
+          const startBtn = document.getElementById('search-start');
+          if (startBtn) {
+            startBtn.disabled = false;
+            startBtn.textContent = 'Restart Search';
+          }
+          
+          const stepBtn = document.getElementById('search-step');
+          if (stepBtn) stepBtn.disabled = true;
+          
+          if (searchTimer) {
+            clearInterval(searchTimer);
+            searchTimer = null;
+          }
+          
+          return;
+        }
+      }
+    } else if (step.type === 'jump') {
+      const range = step.range || [];
+      const indices = [];
+      for (let i = range[0]; i <= range[1] && i < searchArray.length; i++) {
+        indices.push(i);
+      }
+      highlightSearchBars(indices, "#f39c12", false); // Orange for jump
+      addSearchLog(`Jumped to range [${range[0]},${range[1]}]`);
+    } else if (step.type === 'bound') {
+      highlightSearchBars([step.index], "#9b59b6", false); // Purple for bound
+      addSearchLog(`Bound at index ${step.index}`);
+    } else if (step.type === 'visit') {
+      const isFound = step.found === true;
+      addSearchLog(`Visited node ${step.node}${isFound ? ' - FOUND!' : ''}`);
+      if (isFound) {
+        isSearchComplete = true;
+        updateSearchStatus(`✓ Found ${currentTarget} at node ${step.node}!`, true);
+        addSearchLog(`SUCCESS: Found target ${currentTarget} at node ${step.node}`);
+        
+        const startBtn = document.getElementById('search-start');
+        if (startBtn) {
+          startBtn.disabled = false;
+          startBtn.textContent = 'Restart Search';
+        }
+        
+        const stepBtn = document.getElementById('search-step');
+        if (stepBtn) stepBtn.disabled = true;
+        
+        if (searchTimer) {
+          clearInterval(searchTimer);
+          searchTimer = null;
+        }
+        
+        return;
+      }
+    } else {
+      addSearchLog(`Step: ${JSON.stringify(step)}`);
+    }
+
+    // Update array if server returned it
+    if (data.array) {
+      searchArray = data.array;
+      renderSearchArray();
+    }
+
+  } catch (error) {
+    addSearchLog(`Error: ${error.message}`);
+    updateSearchStatus("Connection error", false, true);
+    
+    // Reset on error
+    const startBtn = document.getElementById('search-start');
+    if (startBtn) {
+      startBtn.disabled = false;
+      startBtn.textContent = 'Start Auto';
+    }
+    if (searchTimer) {
+      clearInterval(searchTimer);
+      searchTimer = null;
+    }
+  }
+}
+
+// Add CSS animations to the page
+function addSearchAnimations() {
+  if (!document.getElementById('search-animations')) {
+    const style = document.createElement('style');
+    style.id = 'search-animations';
+    style.textContent = `
+      @keyframes bounce {
+        0%, 100% { transform: scale(1.05); }
+        50% { transform: scale(1.15); }
+      }
+      
+      @keyframes pulse {
+        0%, 100% { transform: scale(1.1); box-shadow: 0 0 0 0 rgba(46, 204, 113, 0.7); }
+        50% { transform: scale(1.2); box-shadow: 0 0 0 10px rgba(46, 204, 113, 0); }
+      }
+      
+      @keyframes fadeIn {
+        from { opacity: 0; }
+        to { opacity: 1; }
+      }
+      
+      .search-bar.checking {
+        box-shadow: 0 0 10px rgba(231, 76, 60, 0.7);
+      }
+      
+      .search-bar.found {
+        box-shadow: 0 0 15px rgba(46, 204, 113, 0.7);
+      }
+      
+      .search-bar.not-found {
+        box-shadow: 0 0 10px rgba(231, 76, 60, 0.7);
+      }
+    `;
+    document.head.appendChild(style);
+  }
+}
+
+// Initialize when page loads
+document.addEventListener('DOMContentLoaded', function() {
+  initSearchArray();
+  addSearchAnimations();
+  
+  // Add event listeners
+  const startBtn = document.getElementById('search-start');
+  if (startBtn) {
+    startBtn.addEventListener('click', startSearch);
+  }
+  
+  const resetBtn = document.getElementById('search-reset');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', resetSearch);
+  }
+  
+  const stepBtn = document.getElementById('search-step');
+  if (stepBtn) {
+    stepBtn.addEventListener('click', stepSearch);
+  }
+  
+  // Allow Enter key to start search
+  const targetInput = document.getElementById('search-target');
+  if (targetInput) {
+    targetInput.addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') {
+        startSearch();
+      }
+    });
+  }
+});
+
+// Initialize on page load
+window.addEventListener("DOMContentLoaded", () => {
+  // Initialize array
+  initSearchArray();
+
+  // Set up event listeners
+  const startBtn = document.getElementById("search-start");
+  const stepBtn = document.getElementById("search-step");
+  const resetBtn = document.getElementById("search-reset");
+
+  if (startBtn) startBtn.addEventListener("click", startSearch);
+  if (stepBtn) stepBtn.addEventListener("click", stepSearch);
+  if (resetBtn) resetBtn.addEventListener("click", resetSearch);
+
+  // Set random target for demo
+  const targetInput = document.getElementById("search-target");
+  if (targetInput && searchArray.length > 0) {
+    const randomIndex = Math.floor(Math.random() * searchArray.length);
+    targetInput.value = searchArray[randomIndex];
+  }
+
+  updateSearchStatus("Ready. Select an algorithm and target value.");
+  
 });
 
 </script>

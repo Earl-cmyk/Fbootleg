@@ -17,8 +17,14 @@ from StackQueue import *
 from Graph import *
 from TreeBTBST import *
 from Sorting import *
+from Searching import *
+from flask import request, jsonify
 from Auth import *
 from db import get_db
+
+# Initialize graph data structures
+graph_vertices = []
+graph_edges = {}
 
 app = Flask(__name__)
 app.secret_key = "visual-sorting"
@@ -1183,23 +1189,37 @@ def reattach_subtree(token):
             return jsonify({'ok': True, 'svg': render_bt_forest_svg(bt_roots)})
 
     return jsonify({'ok': False, 'error': 'unknown_type'}), 400
-
-@app.route('/graph/svg')
 def graph_svg():
     return jsonify({"ok": True, "svg": render_graph_svg()})
 
 def render_graph_svg():
     # simple circular layout
     if not graph_vertices:
-        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" width="800" height="400"></svg>'
+        return '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 500" width="800" height="500">
+            <text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" fill="#999" font-family="Arial" font-size="16">
+                Add nodes to start building your graph
+            </text>
+        </svg>'''
+        
     width = 800
-    height = 400
+    height = 500
     cx = width // 2
     cy = height // 2
-    r = min(cx, cy) - 80
+    r = min(cx, cy) - 100
     n = len(graph_vertices)
+    
     parts = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">']
+        '<svg xmlns="http://www.w3.org/2000/svg" width="{0}" height="{1}" viewBox="0 0 {0} {1}">'.format(width, height),
+        '<style>',
+        '    .node { fill: #4CAF50; stroke: #fff; stroke-width: 2px; cursor: pointer; transition: fill 0.3s; }',
+        '    .node:hover { fill: #81C784; }',
+        '    .node-text { fill: white; font-family: Arial; font-size: 14px; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }',
+        '    .edge { stroke: #90CAF9; stroke-width: 2px; }',
+        '    .edge-weight { fill: #2196F3; font-family: Arial; font-size: 12px; text-anchor: middle; }',
+        '</style>',
+        '<rect width="100%" height="100%" fill="#1E1E1E" />'  # Dark background
+    ]
+    
     coords = {}
     for i, v in enumerate(graph_vertices):
         angle = 2 * 3.14159 * i / max(1, n)
@@ -1207,28 +1227,69 @@ def render_graph_svg():
         y = int(cy + r * (0.9 * __import__('math').sin(angle)))
         coords[v['id']] = (x, y)
 
-    # draw edges
+    # Draw edges with arrows and weights
     for (u, v), w in graph_edges.items():
-        if u not in coords or v not in coords: continue
+        if u not in coords or v not in coords:
+            continue
+            
         x1, y1 = coords[u]
         x2, y2 = coords[v]
-        parts.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#fff" stroke-width="{1 + (w - 1)}"/>')
-        if w > 1:
+        
+        # Calculate direction vector
+        dx = x2 - x1
+        dy = y2 - y1
+        length = (dx**2 + dy**2)**0.5
+        
+        if length > 0:  # Avoid division by zero
+            # Calculate the point on the edge of the target node
+            node_radius = 20
+            offset_x = (dx / length) * node_radius
+            offset_y = (dy / length) * node_radius
+            
+            # Draw the edge line
             parts.append(
-                f'<text x="{(x1 + x2) // 2}" y="{(y1 + y2) // 2}" font-size="14" text-anchor="middle" fill="#fff">{w}</text>')
-
-    # draw vertices
+                f'<line x1="{x1 + offset_x}" y1="{y1 + offset_y}" '
+                f'x2="{x2 - offset_x}" y2="{y2 - offset_y}" '
+                'class="edge" stroke-width="2" '
+                'marker-end="url(#arrowhead)" />'
+            )
+            
+            # Add weight label
+            if w > 1:
+                mid_x = (x1 + x2) / 2
+                mid_y = (y1 + y2) / 2
+                # Offset the weight label to avoid overlap with the line
+                offset = 10
+                angle = __import__('math').atan2(dy, dx)
+                label_x = mid_x + offset * __import__('math').sin(angle)
+                label_y = mid_y - offset * __import__('math').cos(angle)
+                
+                parts.append(
+                    f'<text x="{label_x}" y="{label_y}" class="edge-weight">{w}</text>'
+                )
+    
+    # Add arrowhead marker definition
+    parts.append('''
+        <defs>
+            <marker id="arrowhead" markerWidth="10" markerHeight="7" 
+                    refX="9" refY="3.5" orient="auto">
+                <polygon points="0 0, 10 3.5, 0 7" fill="#90CAF9" />
+            </marker>
+        </defs>
+    ''')
+    
+    # Draw nodes on top of edges
     for v in graph_vertices:
         x, y = coords[v['id']]
+        label = v.get('label', v['id'][:3])  # Use label or first 3 chars of ID
+        
+        # Node label
         parts.append(
-            f'<circle cx="{x}" cy="{y}" r="20" fill="#7bd389" stroke="#fff" data-id="{v["id"]}" data-val="{escape_text(v.get("label", ""))}"/>')
-        parts.append(
-            f'<text x="{x}" y="{y + 6}" text-anchor="middle" font-size="14" fill="#000">{escape_text(v.get("label", ""))}</text>')
+            f'<text x="{x}" y="{y + 6}" class="node-text">{escape_text(label)}</text>'
+        )
 
     parts.append('</svg>')
     return ''.join(parts)
-
-
 @app.route('/graph/add-vertex', methods=['POST'])
 def graph_add_vertex():
     label = (request.json.get('label') or '').strip()
@@ -1590,6 +1651,114 @@ def selection_step():
     return jsonify(array=arr, highlight=highlight, done=False)
 
 app.register_blueprint(sorting_bp, url_prefix="/sorting")
+
+search_states = {}
+import threading
+import uuid
+
+search_lock = threading.Lock()
+
+
+def _make_algo_callable(name):
+    # expect functions like `linear_search`, `binary_search`, etc. in globals
+    return globals().get(name)
+
+
+@app.route("/search/<algo>/start", methods=["POST"])
+def start_search(algo):
+    """Start a server-side search generator for the given algorithm name.
+
+    Expects JSON body: { array: [...], target: <value>, graph: {...}, start: <node> }
+    """
+    data = (request.get_json(silent=True) or {})
+
+    arr = data.get("array")
+    target = data.get("target")
+    graph = data.get("graph", {})
+    start_node = data.get("start")
+
+    # fallback to a random array if none provided
+    if arr is None:
+        arr = random_array()
+
+    # coerce numeric array values when possible
+    try:
+        arr = [int(x) for x in arr]
+    except Exception:
+        pass
+
+    # require a target for array searches / graph searches
+    if target is None:
+        return jsonify({"ok": False, "error": "missing target"}), 400
+
+    # try to convert numeric target
+    try:
+        tval = int(target)
+    except Exception:
+        tval = target
+
+    # find callable
+    func = _make_algo_callable(algo)
+    if not func:
+        return jsonify({"ok": False, "error": "unknown algorithm"}), 400
+
+    # For some algorithms, require a sorted array
+    if algo in ("binary_search", "ternary_search", "jump_search", "exponential_search", "interpolation_search"):
+        try:
+            arr_to_use = sorted(arr)
+        except Exception:
+            arr_to_use = arr
+    else:
+        arr_to_use = arr
+
+    # BFS/DFS expect (graph, start, target)
+    try:
+        if algo in ("bfs", "dfs"):
+            # pick a sensible start node if not provided
+            if not start_node:
+                start_node = next(iter(graph.keys()), None)
+            gen = func(graph, start_node, tval)
+        else:
+            gen = func(arr_to_use, tval)
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"failed to start algorithm: {e}"}), 500
+
+    token = str(uuid.uuid4())
+    with search_lock:
+        search_states[token] = {"gen": gen, "array": arr_to_use, "algo": algo}
+
+    return jsonify({"ok": True, "token": token, "array": arr_to_use})
+
+
+@app.route("/search/<algo>/step", methods=["GET"])
+def step_search(algo):
+    """Advance the generator for the given algorithm.
+
+    The client should call `/search/<algo>/step?token=<token>`.
+    """
+    token = request.args.get("token")
+    if not token:
+        return jsonify({"ok": False, "error": "missing token"}), 400
+
+    with search_lock:
+        state = search_states.get(token)
+
+    if not state:
+        return jsonify({"ok": True, "done": True})
+
+    gen = state.get("gen")
+
+    try:
+        step = next(gen)
+        return jsonify({"ok": True, "done": False, "step": step, "array": state.get("array")})
+    except StopIteration:
+        with search_lock:
+            search_states.pop(token, None)
+        return jsonify({"ok": True, "done": True, "array": state.get("array")})
+    except Exception as e:
+        with search_lock:
+            search_states.pop(token, None)
+        return jsonify({"ok": False, "error": str(e)}), 500
 
 # RUN
 if __name__ == "__main__":
