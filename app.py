@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """app.py
 
-Main Flask application for the redopahiler project.
+Main Flask application for the project.
 
 This module defines the Flask app, route handlers, and helper functions
 used by the web UI (algorithm visualizations, posts feed, and auth).
@@ -31,6 +31,7 @@ from Sorting import *
 from Searching import *
 from Auth import *
 from db import get_db
+from seed_database import *
 
 # Initialize graph data structures
 graph_vertices = []
@@ -428,13 +429,22 @@ def search_posts():
 def lectures():
     if request.method == "POST":
         db = get_db()
+        # If user is authenticated, attach their user_id, otherwise leave NULL
+        user_id = None
+        try:
+            if AuthManager.is_authenticated():
+                u = AuthManager.get_current_user(db)
+                user_id = u.id if u is not None else None
+        except Exception:
+            user_id = None
+
         db.execute("""
-            INSERT INTO posts(title, caption, author, post_type, up, down)
+            INSERT INTO posts(user_id, title, caption, post_type, up, down)
             VALUES (?, ?, ?, ?, 0, 0)
         """, (
+            user_id,
             request.form.get("title"),
             request.form.get("caption"),
-            request.form.get("author", "Anonymous"),
             request.form.get("post_type", "regular")
         ))
         db.commit()
@@ -1821,4 +1831,6 @@ def step_search(algo):
 # RUN
 if __name__ == "__main__":
     init_db()
+    create_admin_user()
+    create_posts("admin@example.com")
     app.run(debug=True)

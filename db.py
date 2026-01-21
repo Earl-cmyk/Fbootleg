@@ -8,7 +8,8 @@ import sqlite3
 from flask import g
 import os
 
-DATABASE = "database.db"
+# Use the same database path as the app (respect env var)
+DATABASE = os.environ.get("DATABASE_PATH", "feed.db")
 
 def get_db():
     if "db" not in g:
