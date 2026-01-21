@@ -1,3 +1,14 @@
+# -*- coding: utf-8 -*-
+"""app.py
+
+Main Flask application for the redopahiler project.
+
+This module defines the Flask app, route handlers, and helper functions
+used by the web UI (algorithm visualizations, posts feed, and auth).
+
+Keep module docstrings short and consistent across the codebase.
+"""
+
 # stdlib
 import os
 import sqlite3
@@ -18,7 +29,6 @@ from Graph import *
 from TreeBTBST import *
 from Sorting import *
 from Searching import *
-from flask import request, jsonify
 from Auth import *
 from db import get_db
 
@@ -31,9 +41,10 @@ app.secret_key = "visual-sorting"
 DATABASE = os.environ.get("DATABASE_PATH", "feed.db")
 
 ALLOWED_TAGS = [
-    "h1","h2","h3","p","strong","em",
-    "ul","li","hr","code","pre","blockquote"
+    "h1", "h2", "h3", "p", "strong", "em",
+    "ul", "li", "hr", "code", "pre", "blockquote"
 ]
+
 
 def md_to_safe_html(md_text: str) -> str:
     return bleach.clean(
@@ -42,11 +53,11 @@ def md_to_safe_html(md_text: str) -> str:
             extensions=["fenced_code", "tables"]
         ),
         tags=[
-            "h1","h2","h3",
-            "p","strong","em",
-            "ul","ol","li",
+            "h1", "h2", "h3",
+            "p", "strong", "em",
+            "ul", "ol", "li",
             "hr",
-            "code","pre","blockquote"
+            "code", "pre", "blockquote"
         ],
         strip=True
     )
@@ -58,14 +69,17 @@ ARRAY_SIZE = 20
 MIN_VALUE = 5
 MAX_VALUE = 95
 
+
 def random_array():
     return [random.randint(MIN_VALUE, MAX_VALUE) for _ in range(ARRAY_SIZE)]
+
 
 @app.teardown_appcontext
 def close_db(error=None):
     db = g.pop('db', None)
     if db is not None:
         db.close()
+
 
 def init_db():
     dir_name = os.path.dirname(DATABASE)
@@ -168,6 +182,7 @@ def init_db():
 
     conn.commit()
     conn.close()
+
 
 # -------------------------
 # FEED / SEARCH LOGIC
@@ -409,7 +424,6 @@ def search_posts():
     return jsonify(results)
 
 
-
 @app.route("/lectures", methods=["GET", "POST"])
 def lectures():
     if request.method == "POST":
@@ -523,11 +537,11 @@ def lecture(id):
             extensions=["fenced_code", "tables"]
         ),
         tags=[
-            "h1","h2","h3",
-            "p","strong","em",
-            "ul","ol","li",
+            "h1", "h2", "h3",
+            "p", "strong", "em",
+            "ul", "ol", "li",
             "hr",
-            "code","pre","blockquote"
+            "code", "pre", "blockquote"
         ],
         strip=True
     )
@@ -722,6 +736,7 @@ def edit(id):
 def collaborators_page():
     return render_template("collaborators.html")
 
+
 # Queue endpoints
 @app.route("/queue/enqueue", methods=["POST"])
 def queue_enqueue():
@@ -777,9 +792,13 @@ def tree_insert_route():
             q = [r]
             while q:
                 n = q.pop(0)
-                if n and (getattr(n, 'id', None) == v or str(n.val) == str(v)):
+                if not n:
+                    continue
+                if getattr(n, 'id', None) == v or str(n.val) == str(v):
                     return n
-                if n:
+                if getattr(n, 'children', None) is not None:
+                    q.extend([c for c in n.children if c])
+                else:
                     if n.left: q.append(n.left)
                     if n.right: q.append(n.right)
         return None
@@ -787,26 +806,28 @@ def tree_insert_route():
     if parent:
         pnode = find_bfs_all(tree_roots, parent)
         if pnode:
-            if not pnode.left:
-                pnode.left = new_node
-            elif not pnode.right:
-                pnode.right = new_node
+            if getattr(pnode, 'children', None) is not None:
+                pnode.children.append(new_node)
             else:
-                q = [pnode.left, pnode.right]
-                placed = False
-                while q and not placed:
-                    n = q.pop(0)
-                    if not n.left:
-                        n.left = new_node;
-                        placed = True;
-                        break
-                    if not n.right:
-                        n.right = new_node;
-                        placed = True;
-                        break
-                    q.extend([n.left, n.right])
+                if not pnode.left:
+                    pnode.left = new_node
+                elif not pnode.right:
+                    pnode.right = new_node
+                else:
+                    q = [pnode.left, pnode.right]
+                    placed = False
+                    while q and not placed:
+                        n = q.pop(0)
+                        if not n.left:
+                            n.left = new_node
+                            placed = True
+                            break
+                        if not n.right:
+                            n.right = new_node
+                            placed = True
+                            break
+                        q.extend([n.left, n.right])
         else:
-            # parent not found -> create a new root
             tree_roots.append(new_node)
     else:
         # no parent -> create a new root (support multiple trees)
@@ -890,12 +911,29 @@ def tree_delete_route():
             return root, None
         if getattr(root, 'id', None) == target_id:
             return None, root
-        if root.left:
+        # n-ary children handling
+        if getattr(root, 'children', None) is not None:
+            new_children = []
+            detached = None
+            for c in root.children:
+                nc, d = detach_by_id(c, target_id)
+                if d and not detached:
+                    detached = d
+                    if nc:
+                        new_children.append(nc)
+                else:
+                    if nc:
+                        new_children.append(nc)
+            root.children = new_children
+            if detached:
+                return root, detached
+        # legacy left/right traversal
+        if getattr(root, 'left', None):
             new_left, detached = detach_by_id(root.left, target_id)
             root.left = new_left
             if detached:
                 return root, detached
-        if root.right:
+        if getattr(root, 'right', None):
             new_right, detached = detach_by_id(root.right, target_id)
             root.right = new_right
             if detached:
@@ -1024,8 +1062,11 @@ def reattach_subtree(token):
                 continue
             if getattr(n, 'id', None) == tid:
                 return n
-            if getattr(n, 'left', None): q.append(n.left)
-            if getattr(n, 'right', None): q.append(n.right)
+            if getattr(n, 'children', None):
+                q.extend([c for c in n.children if c])
+            else:
+                if getattr(n, 'left', None): q.append(n.left)
+                if getattr(n, 'right', None): q.append(n.right)
         return None
 
     if typ == 'bst':
@@ -1189,8 +1230,12 @@ def reattach_subtree(token):
             return jsonify({'ok': True, 'svg': render_bt_forest_svg(bt_roots)})
 
     return jsonify({'ok': False, 'error': 'unknown_type'}), 400
+
+
+@app.route('/graph/svg')
 def graph_svg():
     return jsonify({"ok": True, "svg": render_graph_svg()})
+
 
 def render_graph_svg():
     # simple circular layout
@@ -1200,14 +1245,14 @@ def render_graph_svg():
                 Add nodes to start building your graph
             </text>
         </svg>'''
-        
+
     width = 800
     height = 500
     cx = width // 2
     cy = height // 2
     r = min(cx, cy) - 100
     n = len(graph_vertices)
-    
+
     parts = [
         '<svg xmlns="http://www.w3.org/2000/svg" width="{0}" height="{1}" viewBox="0 0 {0} {1}">'.format(width, height),
         '<style>',
@@ -1219,7 +1264,7 @@ def render_graph_svg():
         '</style>',
         '<rect width="100%" height="100%" fill="#1E1E1E" />'  # Dark background
     ]
-    
+
     coords = {}
     for i, v in enumerate(graph_vertices):
         angle = 2 * 3.14159 * i / max(1, n)
@@ -1231,21 +1276,21 @@ def render_graph_svg():
     for (u, v), w in graph_edges.items():
         if u not in coords or v not in coords:
             continue
-            
+
         x1, y1 = coords[u]
         x2, y2 = coords[v]
-        
+
         # Calculate direction vector
         dx = x2 - x1
         dy = y2 - y1
-        length = (dx**2 + dy**2)**0.5
-        
+        length = (dx ** 2 + dy ** 2) ** 0.5
+
         if length > 0:  # Avoid division by zero
             # Calculate the point on the edge of the target node
             node_radius = 20
             offset_x = (dx / length) * node_radius
             offset_y = (dy / length) * node_radius
-            
+
             # Draw the edge line
             parts.append(
                 f'<line x1="{x1 + offset_x}" y1="{y1 + offset_y}" '
@@ -1253,7 +1298,7 @@ def render_graph_svg():
                 'class="edge" stroke-width="2" '
                 'marker-end="url(#arrowhead)" />'
             )
-            
+
             # Add weight label
             if w > 1:
                 mid_x = (x1 + x2) / 2
@@ -1263,11 +1308,11 @@ def render_graph_svg():
                 angle = __import__('math').atan2(dy, dx)
                 label_x = mid_x + offset * __import__('math').sin(angle)
                 label_y = mid_y - offset * __import__('math').cos(angle)
-                
+
                 parts.append(
                     f'<text x="{label_x}" y="{label_y}" class="edge-weight">{w}</text>'
                 )
-    
+
     # Add arrowhead marker definition
     parts.append('''
         <defs>
@@ -1277,19 +1322,21 @@ def render_graph_svg():
             </marker>
         </defs>
     ''')
-    
+
     # Draw nodes on top of edges
     for v in graph_vertices:
         x, y = coords[v['id']]
-        label = v.get('label', v['id'][:3])  # Use label or first 3 chars of ID
-        
-        # Node label
-        parts.append(
-            f'<text x="{x}" y="{y + 6}" class="node-text">{escape_text(label)}</text>'
-        )
+        label = v.get('label', v['id'][:3])
+        vid = v['id']
+        parts.append(f'<g class="node-group" data-id="{vid}">')
+        parts.append(f'<circle cx="{x}" cy="{y}" r="20" class="node" data-id="{vid}" data-val="{escape_text(label)}" />')
+        parts.append(f'<text x="{x}" y="{y + 6}" class="node-text">{escape_text(label)}</text>')
+        parts.append('</g>')
 
     parts.append('</svg>')
     return ''.join(parts)
+
+
 @app.route('/graph/add-vertex', methods=['POST'])
 def graph_add_vertex():
     label = (request.json.get('label') or '').strip()
@@ -1343,9 +1390,11 @@ def graph_reset():
     graph_edges.clear()
     return jsonify({'ok': True, 'svg': render_graph_svg()})
 
+
 @app.route("/atlas")
 def atlas():
     return render_template("atlas.html")
+
 
 @app.route("/atlas/svg")
 def atlas_svg():
@@ -1356,9 +1405,9 @@ def atlas_svg():
         print(f"Error rendering SVG: {str(e)}")
         return "<svg width='1200' height='600' xmlns='http://www.w3.org/2000/svg'><text x='20' y='30' fill='red'>Error loading map. Please check server logs.</text></svg>"
 
+
 @app.route("/atlas/route", methods=["POST"])
 def atlas_route():
-
     data = request.json
     src, dst = data["src"], data["dst"]
     path, total_min, total_m = atlas_graph.shortest_path(src, dst)
@@ -1369,10 +1418,12 @@ def atlas_route():
         "svg": atlas_graph.render_svg(path)
     })
 
+
 @app.route('/eleccirc')
 def eleccirc():
     """Electrical circuit designer page."""
     return render_template('eleccirc.html')
+
 
 @app.route("/bt/add-left", methods=["POST"])
 def bt_add_left():
@@ -1519,6 +1570,7 @@ def bt_add_root():
     bt_roots.append(node)
     return jsonify({"ok": True, "svg": render_bt_forest_svg(bt_roots)})
 
+
 sorting_bp = Blueprint("sorting", __name__)
 
 
@@ -1568,6 +1620,7 @@ def merge_reset():
     }
     return jsonify(array=arr, highlight=[])
 
+
 @sorting_bp.route("/merge/step", methods=["POST"])
 def merge_step():
     s = get_state("merge", {"steps": [], "idx": 0})
@@ -1594,6 +1647,7 @@ def quick_reset():
     }
     return jsonify(array=arr, highlight=[])
 
+
 @sorting_bp.route("/quick/step", methods=["POST"])
 def quick_step():
     s = get_state("quick", {"steps": [], "idx": 0})
@@ -1605,6 +1659,7 @@ def quick_step():
     s["idx"] += 1
     session["quick"] = s
     return jsonify(array=arr, highlight=highlight, done=False)
+
 
 @sorting_bp.route("/insertion/reset", methods=["POST"])
 def insertion_reset():
@@ -1628,6 +1683,7 @@ def insertion_step():
     session["insertion"] = s
     return jsonify(array=arr, highlight=highlight, done=False)
 
+
 @sorting_bp.route("/selection/reset", methods=["POST"])
 def selection_reset():
     arr = random_array()
@@ -1649,6 +1705,7 @@ def selection_step():
     s["idx"] += 1
     session["selection"] = s
     return jsonify(array=arr, highlight=highlight, done=False)
+
 
 app.register_blueprint(sorting_bp, url_prefix="/sorting")
 
@@ -1759,6 +1816,7 @@ def step_search(algo):
         with search_lock:
             search_states.pop(token, None)
         return jsonify({"ok": False, "error": str(e)}), 500
+
 
 # RUN
 if __name__ == "__main__":

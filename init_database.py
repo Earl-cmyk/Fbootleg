@@ -1,3 +1,9 @@
+"""init_database.py
+
+Script to initialize the SQLite database schema for the project.
+Run this directly to create necessary tables and enable WAL mode.
+"""
+
 import sqlite3
 import os
 

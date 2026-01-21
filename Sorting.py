@@ -1,3 +1,10 @@
+"""Sorting.py
+
+Helper functions that implement sorting algorithms and step generators
+used by the visualization UI. Functions return either steps or generators
+of steps suitable for incremental visualization.
+"""
+
 import random
 
 ARRAY_SIZE = 20

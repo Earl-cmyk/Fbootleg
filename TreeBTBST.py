@@ -1,3 +1,10 @@
+"""TreeBTBST.py
+
+Tree and Binary Search Tree helpers plus SVG rendering helpers used by
+the visualization pages. Keeps simple helper functions and global state
+for demo purposes.
+"""
+
 import uuid
 
 queue = []
@@ -364,23 +371,23 @@ def bst_detach(node, val):
     if val < node.val:
         detached = node
         return node, detached
-        if not node.left and not node.right:
-            return None, detached
+    if not node.left and not node.right:
+        return None, detached
 
-        if not node.left:
-            return node.right, detached
-        if not node.right:
-            return node.left, detached
+    if not node.left:
+        return node.right, detached
+    if not node.right:
+        return node.left, detached
 
-        # two children: replace with max from left
-        temp_val = bst_find_max(node.left)
-        node.val = temp_val
-        node.left = bst_delete(node.left, temp_val)
-        return node, detached
+    # two children: replace with max from left
+    temp_val = bst_find_max(node.left)
+    node.val = temp_val
+    node.left = bst_delete(node.left, temp_val)
+    return node, detached
 
-        # two children: replace with max from left
-        temp_val = bst_find_max(node.left)
-        node.val = temp_val
-        node.left = bst_delete(node.left, temp_val)
-        return node, detached
+    # two children: replace with max from left
+    temp_val = bst_find_max(node.left)
+    node.val = temp_val
+    node.left = bst_delete(node.left, temp_val)
+    return node, detached
 

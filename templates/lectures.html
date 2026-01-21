@@ -1,4 +1,7 @@
 {% extends "base.html" %}
+{# Template: lectures.html - Visualizations and posts feed.
+  Context: `posts` (list), `current_user` (User or None).
+#}
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/sorting-visualization.css') }}">
 {% endblock styles %}
@@ -712,6 +715,8 @@ function insertSVG(container, svgString) {
 let selectedTree = null;
 let selectedBT = null;
 let selectedBST = null;
+let selectedGraphSource = null;
+let selectedGraphTarget = null;
 
 function clearHighlights(container) {
   const svgs = container.querySelectorAll('svg');
@@ -747,6 +752,33 @@ function attachSVGNodeClicks(container) {
       else if (cid.includes('bst')) {
         selectedBST = id;
         const inp = document.getElementById('bst-input'); if (inp) inp.value = val;
+      }
+      else if (cid.includes('graph')) {
+        // toggle source/target selection for edge creation
+        if (!selectedGraphSource || selectedGraphSource === id && !selectedGraphTarget) {
+          selectedGraphSource = id;
+          selectedGraphTarget = null;
+        } else if (selectedGraphSource && selectedGraphSource !== id) {
+          selectedGraphTarget = id;
+        } else if (selectedGraphSource === id && selectedGraphTarget === id) {
+          selectedGraphSource = null; selectedGraphTarget = null;
+        }
+
+        // clear all strokes then mark selections
+        svg.querySelectorAll('circle').forEach(c => c.style.stroke = '');
+        if (selectedGraphSource) {
+          const s = svg.querySelector(`circle[data-id="${selectedGraphSource}"]`);
+          if (s) { s.style.stroke = '#ffd54f'; s.style.strokeWidth = '4px'; }
+        }
+        if (selectedGraphTarget) {
+          const t = svg.querySelector(`circle[data-id="${selectedGraphTarget}"]`);
+          if (t) { t.style.stroke = '#e57373'; t.style.strokeWidth = '4px'; }
+        }
+
+        const uInp = document.getElementById('graph-edge-u');
+        const vInp = document.getElementById('graph-edge-v');
+        if (uInp) uInp.value = selectedGraphSource || '';
+        if (vInp) vInp.value = selectedGraphTarget || '';
       }
     });
   });

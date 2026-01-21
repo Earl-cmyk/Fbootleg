@@ -1,3 +1,10 @@
+"""StackQueue.py
+
+Simple linked-node implementations for `Stack`, `Queue`, and `Deque`.
+These lightweight structures are used by the visualization and search
+implementations elsewhere in the project.
+"""
+
 class Node:
     def __init__(self, data):
         self.node = data

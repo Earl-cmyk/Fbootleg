@@ -1,4 +1,9 @@
-# auth
+"""Auth.py
+
+Authentication helpers and `User` model. Provides utilities to create
+and authenticate users and to manage session state used by Flask views.
+"""
+
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 from flask import session, redirect, url_for

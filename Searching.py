@@ -1,5 +1,11 @@
-# Searching.py
-# Uses ONLY custom data structures from StackQueue.py
+"""Searching.py
+
+Search algorithm implementations and step-based generators for
+visualization. Generators yield simple dictionaries describing
+each visualization step.
+
+These functions use the custom data structures in `StackQueue.py`.
+"""
 
 from StackQueue import Deque, Stack, Queue
 

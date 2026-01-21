@@ -1,3 +1,9 @@
+"""Graph.py
+
+Small graph helper with pathfinding and SVG rendering utilities.
+Used to generate the transit atlas and visualize routes.
+"""
+
 class Graph:
     def __init__(self):
         self.edges = {}

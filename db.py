@@ -1,3 +1,9 @@
+"""db.py
+
+Database connection helper for the Flask application. Exposes `get_db()`
+which returns a `sqlite3.Connection` stored on Flask's `g` object.
+"""
+
 import sqlite3
 from flask import g
 import os

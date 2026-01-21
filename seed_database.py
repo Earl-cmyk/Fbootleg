@@ -1,3 +1,9 @@
+"""seed_database.py
+
+Helpers to populate the database with example users and posts.
+Intended for development and testing only.
+"""
+
 import sqlite3
 import os
 from werkzeug.security import generate_password_hash
